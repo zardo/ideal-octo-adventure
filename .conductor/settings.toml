@@ -1,0 +1,16 @@
+"$schema" = "https://conductor.build/schemas/settings.repo.schema.json"
+
+# Copiado para cada novo workspace: as chaves do Supabase ficam em .env.local
+# (gitignored), então cada worktree precisa da sua cópia para o dev server subir.
+file_include_globs = ".env.local\n.env*.local\n"
+
+[scripts]
+# Instala dependências ao criar o workspace.
+setup = "npm install"
+
+# Botão Run: sobe o Next dev na porta exclusiva do workspace.
+run = "npm run dev -- -p $CONDUCTOR_PORT"
+
+# O Supabase é um banco na nuvem (compartilhado), e cada workspace usa uma porta
+# própria — então múltiplos workspaces podem rodar ao mesmo tempo sem conflito.
+run_mode = "concurrent"
