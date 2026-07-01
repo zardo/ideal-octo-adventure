@@ -30,7 +30,9 @@ function LoginInner() {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL ?? window.location.origin}/auth/callback`,
+          // `||` (not `??`) so an empty NEXT_PUBLIC_SITE_URL in dev falls back to
+          // the live origin — each Conductor workspace runs on its own port.
+          redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || window.location.origin}/auth/callback`,
         },
       });
       if (oauthError) throw oauthError;
