@@ -17,6 +17,10 @@ export type AssetClass =
 export type PlanStatus = "draft" | "active" | "archived";
 export type WithdrawalBasis = "initial" | "current";
 
+export type InflowStatus = "previsto" | "recebido" | "cancelado";
+export type LiabilityStatus = "em_aberto" | "quitado" | "cancelado";
+export type DeploymentStatus = "planejado" | "aplicado" | "resgatado" | "cancelado";
+
 export type Account = {
   id: string;
   name: string;
@@ -71,6 +75,48 @@ export type AccountBalance = {
   withdrawn_cents: number;
 }
 
+export type Inflow = {
+  id: string;
+  label: string;
+  gross_cents: number;
+  ir_rate_bps: number;
+  ir_cents: number;
+  expected_date: string; // YYYY-MM-DD
+  received_date: string | null;
+  status: InflowStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type Liability = {
+  id: string;
+  label: string;
+  principal_cents: number;
+  interest_rate_bps: number;
+  due_date: string | null;
+  settled_date: string | null;
+  status: LiabilityStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type Deployment = {
+  id: string;
+  account_id: string | null;
+  plan_id: string | null;
+  label: string | null;
+  amount_cents: number;
+  planned_date: string; // YYYY-MM-DD
+  executed_date: string | null;
+  lockup_until: string | null;
+  status: DeploymentStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export type Profile = {
   id: string;
   email: string;
@@ -94,6 +140,9 @@ export type Database = {
       plan_allocations: TableDef<PlanAllocation>;
       monthly_reports: TableDef<MonthlyReport>;
       account_balances: TableDef<AccountBalance>;
+      inflows: TableDef<Inflow>;
+      liabilities: TableDef<Liability>;
+      deployments: TableDef<Deployment>;
     };
     Views: {
       [_ in never]: never;

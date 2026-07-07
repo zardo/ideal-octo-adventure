@@ -9,6 +9,7 @@ import {
   getActivePlan,
   getAllocations,
 } from "@/lib/queries";
+import { computeEffectiveBalances } from "@/lib/networth";
 import { assetClassMeta } from "@/lib/asset-classes";
 import { formatMoney, formatMoneySigned, formatMonth, formatPct } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
@@ -32,41 +33,52 @@ export default async function MesPage({
   const report = await getReport(supabase, id);
   if (!report) notFound();
 
-  const [accounts, balances, reports, plan] = await Promise.all([
+  const [accounts, reports, plan] = await Promise.all([
     getAccounts(supabase),
-    getBalances(supabase, id),
     getReports(supabase),
     getActivePlan(supabase),
   ]);
+
+  // Load every month's flows so effective balances can carry forward.
+  const reportsAsc = [...reports].sort((a, b) => (a.month < b.month ? -1 : 1));
+  const balancesEntries = await Promise.all(
+    reportsAsc.map(async (r) => [r.id, await getBalances(supabase, r.id)] as const)
+  );
+  const balancesByReportId = new Map(balancesEntries);
+  const effective = computeEffectiveBalances(reportsAsc, balancesByReportId);
+
+  const balances = balancesByReportId.get(id) ?? [];
 
   // Greatest month strictly before this report's month.
   const prevReport = reports
     .filter((r) => r.month < report.month)
     .sort((a, b) => (a.month < b.month ? 1 : -1))[0];
-  const prevBalances = prevReport ? await getBalances(supabase, prevReport.id) : [];
+
+  const effThis = effective.get(id) ?? new Map<string, number>();
+  const effPrev = prevReport
+    ? effective.get(prevReport.id) ?? new Map<string, number>()
+    : new Map<string, number>();
   const allocations = plan ? await getAllocations(supabase, plan.id) : [];
 
   const balanceByAccount = new Map(balances.map((b) => [b.account_id, b]));
-  const prevBalanceByAccount = new Map(
-    prevBalances.map((b) => [b.account_id, b.balance_cents])
-  );
   const targetByAccount = new Map(allocations.map((a) => [a.account_id, a.target_pct_bps]));
 
   const hasPrev = Boolean(prevReport);
 
   const accountRows = accounts.map((account) => {
     const current = balanceByAccount.get(account.id);
-    const b = current?.balance_cents ?? 0;
+    const b = current?.balance_cents ?? 0; // explicit saldo, drives the input
     const c = current?.contributed_cents ?? 0;
     const w = current?.withdrawn_cents ?? 0;
-    const pb = prevBalanceByAccount.get(account.id) ?? 0;
-    // Derived monthly result: balance − prevBalance − contributed + withdrawn.
-    const result = b - pb - c + w;
+    const eff = effThis.get(account.id) ?? 0; // effective, drives stats/%
+    const prevEff = effPrev.get(account.id) ?? 0;
+    // Investment result: effective − prevEffective − contributed + withdrawn.
+    const result = eff - prevEff - c + w;
     const targetBps = targetByAccount.get(account.id) ?? 0;
-    return { account, b, c, w, result, targetBps };
+    return { account, b, c, w, eff, result, targetBps };
   });
 
-  const totalBalance = accountRows.reduce((s, r) => s + r.b, 0);
+  const totalBalance = accountRows.reduce((s, r) => s + r.eff, 0);
   const totalContributed = accountRows.reduce((s, r) => s + r.c, 0);
   const totalWithdrawn = accountRows.reduce((s, r) => s + r.w, 0);
   const totalResult = accountRows.reduce((s, r) => s + r.result, 0);
@@ -120,9 +132,9 @@ export default async function MesPage({
               </TR>
             </THead>
             <tbody>
-              {accountRows.map(({ account, b, c, w, result, targetBps }) => {
+              {accountRows.map(({ account, b, c, w, eff, result, targetBps }) => {
                 const meta = assetClassMeta(account.asset_class);
-                const currentPct = totalBalance > 0 ? b / totalBalance : 0;
+                const currentPct = totalBalance > 0 ? eff / totalBalance : 0;
                 const targetPct = targetBps / 10000;
                 return (
                   <TR key={account.id}>

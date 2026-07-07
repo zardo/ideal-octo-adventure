@@ -5,8 +5,7 @@ import {
   getActivePlan,
   getAccounts,
   getAllocations,
-  getLatestReport,
-  getBalances,
+  getCurrentBalances,
   buildPositions,
 } from "@/lib/queries";
 import { analyzePortfolio, withdrawalTarget } from "@/lib/strategy";
@@ -22,15 +21,15 @@ import { Badge } from "@/components/ui/badge";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const [plan, accounts, latestReport] = await Promise.all([
+  const [plan, accounts, current] = await Promise.all([
     getActivePlan(supabase),
     getAccounts(supabase),
-    getLatestReport(supabase),
+    getCurrentBalances(supabase),
   ]);
+  const latestReport = current.report;
 
   const allocations = plan ? await getAllocations(supabase, plan.id) : [];
-  const balances = latestReport ? await getBalances(supabase, latestReport.id) : [];
-  const positions = buildPositions(accounts, allocations, balances);
+  const positions = buildPositions(accounts, allocations, current.balanceByAccount);
   const analysis = analyzePortfolio(positions);
 
   const portfolioCents = analysis.totalCents;
