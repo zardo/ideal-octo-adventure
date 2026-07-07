@@ -1,10 +1,11 @@
-import { LayoutDashboard, Wallet, Target, LineChart, ArrowDownToLine } from "lucide-react";
+import { LayoutDashboard, Wallet, Target, LineChart, ArrowDownToLine, Coins } from "lucide-react";
 import { SidebarLink } from "./sidebar-link";
 import { UserMenu } from "./user-menu";
 
 const NAV = [
   { href: "/", label: "Visão Geral", icon: <LayoutDashboard />, exact: true },
   { href: "/aplicacoes", label: "Aplicações", icon: <Wallet /> },
+  { href: "/capital", label: "Capital", icon: <Coins /> },
   { href: "/planning", label: "Planejamento", icon: <Target /> },
   { href: "/tracking", label: "Acompanhamento", icon: <LineChart /> },
   { href: "/strategy", label: "Retiradas", icon: <ArrowDownToLine /> },

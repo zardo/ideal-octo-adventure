@@ -5,8 +5,7 @@ import {
   getActivePlan,
   getAccounts,
   getAllocations,
-  getLatestReport,
-  getBalances,
+  getCurrentBalances,
   buildPositions,
 } from "@/lib/queries";
 import {
@@ -37,7 +36,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, THead, TH, TR, TD } from "@/components/ui/table";
@@ -50,15 +49,15 @@ export default async function StrategyPage({
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const [plan, accounts, latestReport] = await Promise.all([
+  const [plan, accounts, current] = await Promise.all([
     getActivePlan(supabase),
     getAccounts(supabase),
-    getLatestReport(supabase),
+    getCurrentBalances(supabase),
   ]);
+  const latestReport = current.report;
 
   const allocations = plan ? await getAllocations(supabase, plan.id) : [];
-  const balances = latestReport ? await getBalances(supabase, latestReport.id) : [];
-  const positions = buildPositions(accounts, allocations, balances);
+  const positions = buildPositions(accounts, allocations, current.balanceByAccount);
   const analysis = analyzePortfolio(positions);
 
   // Map account id -> position analysis for quick lookups in the draws table.
@@ -150,14 +149,8 @@ export default async function StrategyPage({
         </CardHeader>
         <CardContent>
           <form method="get" className="flex flex-wrap items-end gap-3">
-            <Field label="Valor (R$)" htmlFor="amount" className="w-48">
-              <Input
-                id="amount"
-                name="amount"
-                type="text"
-                inputMode="decimal"
-                defaultValue={String(amountCents / 100)}
-              />
+            <Field label="Valor" htmlFor="amount" className="w-48">
+              <MoneyInput id="amount" name="amount" defaultValue={amountCents / 100} />
             </Field>
             <Button type="submit">Recalcular</Button>
             <Link href="/strategy">

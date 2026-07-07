@@ -5,9 +5,13 @@ import type {
   MonthlyReport,
   Plan,
   PlanAllocation,
+  Inflow,
+  Liability,
+  Deployment,
   Database,
 } from "@/lib/supabase/types";
 import type { Position } from "@/lib/strategy";
+import { computeEffectiveBalances } from "@/lib/networth";
 
 type DB = SupabaseClient<Database>;
 
@@ -81,26 +85,62 @@ export async function getLatestReport(db: DB): Promise<MonthlyReport | null> {
   return (data as MonthlyReport) ?? null;
 }
 
+export async function getInflows(db: DB): Promise<Inflow[]> {
+  const { data } = await db.from("inflows").select("*").order("expected_date");
+  return (data as Inflow[]) ?? [];
+}
+
+export async function getLiabilities(db: DB): Promise<Liability[]> {
+  const { data } = await db.from("liabilities").select("*").order("due_date", { nullsFirst: false });
+  return (data as Liability[]) ?? [];
+}
+
+export async function getDeployments(db: DB): Promise<Deployment[]> {
+  const { data } = await db.from("deployments").select("*").order("planned_date");
+  return (data as Deployment[]) ?? [];
+}
+
 export async function getBalances(db: DB, reportId: string): Promise<AccountBalance[]> {
   const { data } = await db.from("account_balances").select("*").eq("report_id", reportId);
   return (data as AccountBalance[]) ?? [];
 }
 
 /**
- * Build current positions from the latest balances + the plan's target weights.
+ * Build current positions from effective balances + the plan's target weights.
  * Accounts with no recorded balance are treated as zero so they still surface
- * as under-allocated targets.
+ * as under-allocated targets. `balanceByAccount` maps account id → effective
+ * balance in cents (see getCurrentBalances / computeEffectiveBalances).
  */
 export function buildPositions(
   accounts: Account[],
   allocations: PlanAllocation[],
-  balances: AccountBalance[]
+  balanceByAccount: Map<string, number>
 ): Position[] {
-  const balanceByAccount = new Map(balances.map((b) => [b.account_id, b.balance_cents]));
   const targetByAccount = new Map(allocations.map((a) => [a.account_id, a.target_pct_bps]));
   return accounts.map((account) => ({
     account,
     balanceCents: balanceByAccount.get(account.id) ?? 0,
     targetPctBps: targetByAccount.get(account.id) ?? 0,
   }));
+}
+
+/**
+ * The current portfolio: effective balance per account as of the latest month,
+ * carrying aportes/retiradas forward when an explicit saldo wasn't recorded.
+ */
+export async function getCurrentBalances(
+  db: DB
+): Promise<{ report: MonthlyReport | null; balanceByAccount: Map<string, number> }> {
+  const reports = await getReports(db); // desc by month
+  if (reports.length === 0) return { report: null, balanceByAccount: new Map() };
+
+  const reportsAsc = [...reports].reverse();
+  const entries = await Promise.all(
+    reportsAsc.map(async (r) => [r.id, await getBalances(db, r.id)] as const)
+  );
+  const balancesByReportId = new Map(entries);
+  const perReport = computeEffectiveBalances(reportsAsc, balancesByReportId);
+
+  const latest = reports[0];
+  return { report: latest, balanceByAccount: perReport.get(latest.id) ?? new Map() };
 }

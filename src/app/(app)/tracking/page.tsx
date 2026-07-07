@@ -2,6 +2,7 @@ import Link from "next/link";
 import { LineChart, Wallet, ArrowDownToLine, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getReports, getBalances } from "@/lib/queries";
+import { computeEffectiveBalances, totalEffective } from "@/lib/networth";
 import {
   formatMoney,
   formatMoneyCompact,
@@ -23,10 +24,14 @@ export default async function TrackingPage() {
     reports.map((r) => getBalances(supabase, r.id))
   );
 
+  // Effective balances carry aportes/retiradas forward when no saldo was typed.
+  const balancesById = new Map(reports.map((r, i) => [r.id, balancesByReport[i]]));
+  const effective = computeEffectiveBalances([...reports].reverse(), balancesById);
+
   // Totals per report, kept aligned with the (desc-sorted) reports array.
   const rows = reports.map((report, i) => {
     const balances = balancesByReport[i];
-    const total = balances.reduce((s, b) => s + b.balance_cents, 0);
+    const total = totalEffective(effective.get(report.id));
     const totalContributed = balances.reduce((s, b) => s + b.contributed_cents, 0);
     const totalWithdrawn = balances.reduce((s, b) => s + b.withdrawn_cents, 0);
     return { report, total, totalContributed, totalWithdrawn };
